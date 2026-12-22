@@ -7,6 +7,7 @@ import type { User } from '@supabase/supabase-js'
 import { BackupPage } from './BackupPage'
 import { PayrollPage } from './PayrollPage'
 import { FutureExpensesPage } from './FutureExpensesPage'
+import { TravelGroupsPage } from './TravelGroupsPage'
 import { AccountsPage } from './AccountsPage'
 import { BudgetsPage } from './BudgetsPage'
 import { PlanFinancialPage } from './PlanFinancialPage'
@@ -33,6 +34,7 @@ export type MoreSubView =
   | 'recurring'
   | 'variable_estimates'
   | 'future_expenses'
+  | 'travel_groups'
   | 'receivables'
   | 'budgets'
   | 'statistics'
@@ -162,6 +164,10 @@ export function MorePage({
 
   if (subView === 'recurring') {
     return <RecurringPaymentsPage finance={finance} onBack={handleBackToMenu} />
+  }
+
+  if (subView === 'travel_groups') {
+    return <TravelGroupsPage finance={finance} onBack={handleBackToMenu} onSelectTransaction={onSelectTransaction} />
   }
 
   if (subView === 'future_expenses') {
@@ -329,6 +335,12 @@ export function MorePage({
             <span className="menu-icon"><AppIcon name="calendar-clock" size={18} /></span>
             <div><strong>Gastos futuros</strong><small>Pagos puntuales, fechas y previsiones</small></div>
             <b className="chevron"><AppIcon name="chevron-right" size={16}/></b>
+          </button>
+
+          <button type="button" onClick={() => setSubView('travel_groups')}>
+            <span className="menu-icon"><AppIcon name="calendar-clock" size={18} /></span>
+            <div><strong>Viajes y eventos</strong><small>Coste real e historial de experiencias</small></div>
+            <b className="chevron"><AppIcon name="chevron-right" size={16} /></b>
           </button>
 
           {/* Gastos variables previstos */}
