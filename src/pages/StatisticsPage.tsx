@@ -212,6 +212,7 @@ export function StatisticsPage({
         {stats.netExpenses > 0 ? (
           <>
             <DonutChart
+              travelGroups={finance.specialPeriods}
               netCategoryItems={stats.categoryBreakdown.map((cat) => ({
                 id: cat.categoryId,
                 name: cat.name,

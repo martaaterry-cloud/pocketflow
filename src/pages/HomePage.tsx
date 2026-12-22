@@ -666,7 +666,7 @@ export function HomePage({
                     : 'Desglose mensual'}
                 </span>
               </div>
-              <DonutChart
+              <DonutChart travelGroups={finance.specialPeriods}
                 transactions={finance.transactions}
                 categories={finance.categories}
                 netCategoryItems={bankCategoryExpenses}
@@ -753,7 +753,7 @@ export function HomePage({
                 <h2>Gastos en efectivo</h2>
                 <span>Desglose mensual</span>
               </div>
-              <DonutChart
+              <DonutChart travelGroups={finance.specialPeriods}
                 transactions={finance.transactions}
                 cashTransactions={cashTransactions}
                 expenseShares={finance.expenseShares}
@@ -847,7 +847,7 @@ export function HomePage({
 
             <section className="section">
               <div className="section-title"><h2>Gastos por categoría</h2><span>Total del mes</span></div>
-              <DonutChart transactions={finance.transactions} cashTransactions={cashTransactions}
+              <DonutChart travelGroups={finance.specialPeriods} transactions={finance.transactions} cashTransactions={cashTransactions}
                 expenseShares={finance.expenseShares} categories={finance.categories} referenceDate={homeReferenceDate}
                 onSelectCategoryFilter={openCategoryDetail} />
             </section>

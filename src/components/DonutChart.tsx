@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
-import type { CashTransaction, Category, ExpenseShare, Transaction } from '../models/finance'
+import type { CashTransaction, Category, ExpenseShare, SpecialPeriod, Transaction } from '../models/finance'
+import { selectTravelGroupedCategoryExpenses } from '../utils/travelChartSelectors'
 import { money } from '../utils/money'
 import {
   selectEconomicCategoryExpenses,
@@ -34,6 +35,7 @@ interface DonutChartProps {
     iconKey?: string
   }>
   referenceDate?: Date
+  travelGroups?: SpecialPeriod[]
   initialMode?: 'net' | 'gross'
   onSelectCategoryFilter?: (categoryId: string) => void
 }
@@ -48,10 +50,13 @@ export function DonutChart({
   netCategoryItems,
   grossCategoryItems,
   referenceDate = new Date(),
+  travelGroups = [],
   initialMode = 'net',
   onSelectCategoryFilter,
 }: DonutChartProps) {
   const [mode, setMode] = useState<'net' | 'gross'>(initialMode)
+  const [groupTrips, setGroupTrips] = useState(false)
+  const [openTravelId, setOpenTravelId] = useState<string | null>(null)
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
   const [showAllCategories, setShowAllCategories] = useState(false)
 
@@ -84,12 +89,21 @@ export function DonutChart({
     }
   }, [mode, netCategoryItems, grossCategoryItems, transactions, cashTransactions, expenseShares, source, dateRange, categories, referenceDate])
 
+  const grouped = useMemo(() =>
+    selectTravelGroupedCategoryExpenses(transactions,cashTransactions,expenseShares,categories,
+      travelGroups,referenceDate,source,mode,dateRange),
+    [transactions,cashTransactions,expenseShares,categories,travelGroups,referenceDate,source,mode,dateRange])
+  const openTrip = grouped.trips.find(t => t.id === openTravelId)
+  const chartItems = groupTrips
+    ? openTrip ? openTrip.categories : grouped.items
+    : rawItems
+
   // Filtrar solo categorías con gasto > 0 y ordenar de mayor a menor
   const activeItems = useMemo(() => {
-    return rawItems
+    return chartItems
       .filter((item) => item.amount > 0)
       .sort((a, b) => b.amount - a.amount)
-  }, [rawItems])
+  }, [chartItems])
 
   const total = useMemo(() => {
     return Math.round(activeItems.reduce((sum, item) => sum + item.amount, 0) * 100) / 100
@@ -172,6 +186,25 @@ export function DonutChart({
         </div>
       </div>
 
+      {grouped.trips.length > 0 && (
+        <div style={{display:'flex', gap:8, padding:'4px 12px 12px', alignItems:'center', flexWrap:'wrap'}}>
+          <button type="button" className={groupTrips ? 'donut-toggle-btn' : 'donut-toggle-btn active'}
+            aria-pressed={!groupTrips} onClick={()=>{setGroupTrips(false);setOpenTravelId(null);setSelectedCategoryId(null)}}>
+            Categorías
+          </button>
+          <button type="button" className={groupTrips ? 'donut-toggle-btn active' : 'donut-toggle-btn'}
+            aria-pressed={groupTrips} onClick={()=>{setGroupTrips(true);setOpenTravelId(null);setSelectedCategoryId(null)}}>
+            Agrupar viajes
+          </button>
+        </div>
+      )}
+      {groupTrips && openTrip && (
+        <div style={{padding:'0 12px 12px',display:'flex',alignItems:'center',gap:8}}>
+          <button type="button" className="text-button" onClick={()=>{setOpenTravelId(null);setSelectedCategoryId(null)}}>← Volver a todos los gastos</button>
+          <strong>{openTrip.name}</strong>
+        </div>
+      )}
+
       {/* Gráfico circular con centro interactivo */}
       <div className="donut-visual-wrap">
         <div
@@ -184,7 +217,10 @@ export function DonutChart({
             className={`donut-center-interactive ${selectedItem ? 'highlighted clickable' : ''}`}
             onClick={(e) => {
               e.stopPropagation()
-              if (selectedItem && onSelectCategoryFilter) {
+              if (selectedItem && groupTrips && selectedItem.id.startsWith('travel:')) {
+                setOpenTravelId(selectedItem.id)
+                setSelectedCategoryId(null)
+              } else if (selectedItem && onSelectCategoryFilter && !openTrip) {
                 onSelectCategoryFilter(selectedItem.id)
               } else {
                 setSelectedCategoryId(null)
@@ -226,14 +262,17 @@ export function DonutChart({
                   key={item.id}
                   className={`donut-legend-row ${isSelected ? 'selected' : ''}`}
                   onClick={() => {
-                    handleToggleCategory(item.id)
-                    if (onSelectCategoryFilter) {
-                      onSelectCategoryFilter(item.id)
+                    if (groupTrips && item.id.startsWith('travel:')) {
+                      setOpenTravelId(item.id)
+                      setSelectedCategoryId(null)
+                    } else {
+                      handleToggleCategory(item.id)
+                      if (onSelectCategoryFilter && !openTrip) onSelectCategoryFilter(item.id)
                     }
                   }}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${item.name}: ${money(item.amount)}, ${item.percentage}% del gasto. Toca para ver movimientos.`}
+                  aria-label={`${item.name}: ${money(item.amount)}, ${item.percentage}% del gasto. Toca para ver detalle.`}
                 >
                   <div className="donut-legend-left">
                     <span className="donut-legend-dot" style={{ background: item.color }} />
@@ -242,15 +281,16 @@ export function DonutChart({
                   <div className="donut-legend-right">
                     <strong className="donut-legend-amount">{money(item.amount)}</strong>
                     <span className="donut-legend-percentage">{item.percentage} %</span>
-                    {onSelectCategoryFilter && (
+                    {(onSelectCategoryFilter || (groupTrips && item.id.startsWith('travel:'))) && (
                       <button
                         type="button"
                         className="btn-icon-subtle"
                         onClick={(e) => {
                           e.stopPropagation()
-                          onSelectCategoryFilter(item.id)
+                          if (groupTrips && item.id.startsWith('travel:')) {setOpenTravelId(item.id);setSelectedCategoryId(null)}
+                          else if (onSelectCategoryFilter && !openTrip) onSelectCategoryFilter(item.id)
                         }}
-                        title={`Ver movimientos de ${item.name}`}
+                        title={groupTrips && item.id.startsWith('travel:') ? `Ver categorías de ${item.name}` : `Ver movimientos de ${item.name}`}
                         aria-label={`Ver movimientos de ${item.name}`}
                       >
                         <AppIcon name="chevron-right" size={14} />
