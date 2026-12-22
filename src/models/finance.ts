@@ -1,4 +1,4 @@
-export type AccountType = 'spending' | 'savings'
+export type AccountType = 'spending' | 'savings' | 'prepaid'
 export type TransactionType = 'expense' | 'income' | 'transfer'
 export type RecurringFrequency = 'weekly' | 'monthly' | 'yearly'
 
