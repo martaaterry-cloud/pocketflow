@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.25.32'
-export const APP_BUILD = '2026.12.22-01'
+export const APP_VERSION = '0.25.33'
+export const APP_BUILD = '2026.12.22-02'
 export const APP_NAME = 'PocketFlow'
 
 export function getAppVersionString(): string {
