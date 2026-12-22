@@ -45,8 +45,9 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
-  const accounts = finance.accounts.filter(a => a.type === 'spending')
+  const accounts = finance.accounts.filter(a => a.type === 'spending' || a.type === 'prepaid')
   const defaultAccount = accounts.find(a => a.id === 'daily')?.id ?? accounts[0]?.id ?? ''
+  const gymWallet = accounts.find(a => a.id === 'gym-wallet' && a.type === 'prepaid')
   const categoryName = (id: string) => finance.categories.find(c => c.id === id)?.name ?? 'Sin categoría'
   const paymentName = (method: PaymentMethod) => method === 'bank' ? 'Tarjeta' : method === 'bizum' ? 'Bizum' : 'Efectivo'
   const draftPreview = { name: name.trim() || 'Nuevo acceso', amount: amountValue(amount), icon, payment, categoryId }
@@ -86,6 +87,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
     setActive(item); setMenu(false); setMessage('')
     setAmount(String(item.amount).replace('.', ','))
     setPayment(item.payment_method)
+    if (gymWallet && /gimnasio rafa/i.test(item.name)) { setPayment('bank'); setAccount(gymWallet.id); return }
     setAccount(item.account_id && accounts.some(a => a.id === item.account_id) ? item.account_id : defaultAccount)
   }
   const refresh = async () => {
@@ -123,6 +125,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
     if (!active || lock.current) return
     const value = amountValue(amount)
     if (!Number.isFinite(value) || value <= 0) { setMessage('Introduce un importe válido.'); return }
+    if (payment !== 'cash' && accounts.find(a => a.id === account && a.type === 'prepaid') && value > (accounts.find(a => a.id === account)?.balance ?? 0)) { setMessage('Saldo insuficiente. Recarga el monedero primero.'); return }
     if (payment !== 'cash' && !account) { setMessage('Selecciona una cuenta.'); return }
     lock.current = true; setBusy(true)
     try {
@@ -191,7 +194,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
         <div className="shortcuts-footer"><button type="button" className="gym-cancel-button" onClick={() => setEditing(null)}>Cancelar</button><button type="button" className="primary-button" disabled={busy} onClick={() => void save()}>Guardar acceso</button></div>
       </div></div>}
       {active && <div className="modal-backdrop" onClick={() => setActive(null)}><div className="modal gym-register-modal shortcuts-modal" role="dialog" aria-modal="true" aria-label={'Registrar ' + active.name} onClick={e => e.stopPropagation()}>
-        <header className="modal-header shortcuts-modal-header"><div className="gym-dialog-heading"><span className="gym-dialog-icon"><AppIcon name={active.icon_key} size={19}/></span><div><h2>{active.name}</h2><p>Registrar gasto habitual</p></div></div><button type="button" className="close-button" aria-label="Cerrar" onClick={() => setActive(null)}>✕</button></header>
+        <header className="modal-header shortcuts-modal-header"><div className="gym-dialog-heading"><span className="gym-dialog-icon"><AppIcon name={active.icon_key} size={19}/></span><div><h2>{active.name}</h2><p>{account === gymWallet?.id ? `Saldo monedero: ${money(gymWallet?.balance ?? 0)}` : "Registrar gasto habitual"}</p></div></div><button type="button" className="close-button" aria-label="Cerrar" onClick={() => setActive(null)}>✕</button></header>
         <div className="gym-dialog-body">
           <label className="gym-account-field"><span>Importe del gasto (€)</span><input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)}/></label>
           <fieldset className="gym-payment-methods"><legend>Método de pago</legend><div className="gym-payment-options">{([['bank','Tarjeta'],['bizum','Bizum'],['cash','Efectivo']] as const).map(([method,label]) => <button type="button" key={method} className={payment===method?'gym-payment-option selected':'gym-payment-option'} aria-pressed={payment===method} onClick={() => setPayment(method)}>{label}</button>)}</div></fieldset>
