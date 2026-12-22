@@ -88,6 +88,22 @@ export function HomePage({
     () => new Date(now.getFullYear(), now.getMonth(), 1),
     [now.getFullYear(), now.getMonth()]
   )
+  const [chartMonth, setChartMonth] = useState<string | null>(null)
+  const chartDate = useMemo(() => chartMonth ? new Date(Number(chartMonth.slice(0,4)), Number(chartMonth.slice(5,7))-1, 1) : homeReferenceDate, [chartMonth, homeReferenceDate])
+  const monthKey = (d: Date) => String(d.getFullYear()) + '-' + String(d.getMonth()+1).padStart(2,'0')
+  const chartLabel = new Intl.DateTimeFormat('es-ES', {month:'long',year:'numeric'}).format(chartDate)
+  const moveChartMonth = (delta: number) => {
+    const next = new Date(chartDate.getFullYear(),chartDate.getMonth()+delta,1)
+    if (next <= homeReferenceDate) setChartMonth(monthKey(next) === monthKey(homeReferenceDate) ? null : monthKey(next))
+  }
+  const chartMonthSelector = (
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,margin:'8px 0 12px'}}>
+      <button type="button" className="text-button" aria-label="Mes anterior" onClick={()=>moveChartMonth(-1)}>‹</button>
+      <input aria-label="Mes del gráfico de gastos" type="month" value={monthKey(chartDate)} max={monthKey(homeReferenceDate)} onChange={e=>{if (/^\d{4}-\d{2}$/.test(e.target.value) && e.target.value <= monthKey(homeReferenceDate)) setChartMonth(e.target.value)}} />
+      <button type="button" className="text-button" aria-label="Mes siguiente" disabled={chartDate >= homeReferenceDate} onClick={()=>moveChartMonth(1)}>›</button>
+      {chartMonth && <button type="button" className="text-button" onClick={()=>setChartMonth(null)}>Hoy</button>}
+    </div>
+  )
   const MONTH_NAMES_LOWER = [
     'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
     'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
@@ -666,14 +682,15 @@ export function HomePage({
                     : 'Desglose mensual'}
                 </span>
               </div>
+              {chartMonthSelector}
               <DonutChart travelGroups={finance.specialPeriods}
                 transactions={finance.transactions}
                 categories={finance.categories}
-                netCategoryItems={bankCategoryExpenses}
+                netCategoryItems={chartMonth ? undefined : bankCategoryExpenses}
                 cashTransactions={cashTransactions}
                 expenseShares={finance.expenseShares}
                 source="bank"
-                referenceDate={homeReferenceDate}
+                referenceDate={chartDate}
                 onSelectCategoryFilter={openCategoryDetail}
               />
             </section>
@@ -753,6 +770,7 @@ export function HomePage({
                 <h2>Gastos en efectivo</h2>
                 <span>Desglose mensual</span>
               </div>
+              {chartMonthSelector}
               <DonutChart travelGroups={finance.specialPeriods}
                 transactions={finance.transactions}
                 cashTransactions={cashTransactions}
@@ -760,7 +778,7 @@ export function HomePage({
                 source="cash"
                 onSelectCategoryFilter={openCategoryDetail}
                 categories={finance.categories}
-                referenceDate={homeReferenceDate}
+                referenceDate={chartDate}
               />
             </section>
 
@@ -847,8 +865,9 @@ export function HomePage({
 
             <section className="section">
               <div className="section-title"><h2>Gastos por categoría</h2><span>Total del mes</span></div>
+              {chartMonthSelector}
               <DonutChart travelGroups={finance.specialPeriods} transactions={finance.transactions} cashTransactions={cashTransactions}
-                expenseShares={finance.expenseShares} categories={finance.categories} referenceDate={homeReferenceDate}
+                expenseShares={finance.expenseShares} categories={finance.categories} referenceDate={chartDate}
                 onSelectCategoryFilter={openCategoryDetail} />
             </section>
             <section className="section">
@@ -981,10 +1000,10 @@ export function HomePage({
         categories={finance.categories}
         expenseShares={finance.expenseShares}
         mode="net"
-        referenceDate={homeReferenceDate}
+        referenceDate={chartDate}
         scope="month"
         source={activeHomeMode === 0 ? 'bank' : activeHomeMode === 1 ? 'cash' : 'total'}
-        periodLabel="Mes actual"
+        periodLabel={chartLabel}
         onSelectTransaction={onSelectTransaction}
         onEditTransaction={onSelectTransaction}
         onDeleteTransaction={(t) => setTxToDelete(t)}
