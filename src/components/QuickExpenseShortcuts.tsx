@@ -136,6 +136,18 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
     } catch { setMessage('No se ha podido registrar el gasto.') }
     finally { lock.current = false; setBusy(false) }
   }
+  const recharge = () => {
+    if (!gymWallet || !defaultAccount || lock.current) return
+    const raw = window.prompt('Importe de la recarga (€)', '15')
+    if (raw === null) return
+    const value = amountValue(raw)
+    if (!Number.isFinite(value) || value <= 0 || value > (accounts.find(a => a.id === defaultAccount)?.balance ?? 0)) { setMessage('Importe inválido o saldo bancario insuficiente.'); return }
+    lock.current = true
+    try {
+      finance.addTransaction({ type: 'transfer', amount: value, accountId: defaultAccount, toAccountId: gymWallet.id, description: 'Recarga monedero gimnasio', date: new Date().toISOString(), specialType: 'transfer' })
+      setMessage('Recarga registrada.')
+    } finally { lock.current = false }
+  }
   const togglePin = async (item: Shortcut) => {
     if (!userId || busy) return
     if (!item.pinned && featured.length >= LIMIT) { setMessage('Solo puedes fijar tres accesos.'); return }
@@ -200,6 +212,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
           <fieldset className="gym-payment-methods"><legend>Método de pago</legend><div className="gym-payment-options">{([['bank','Tarjeta'],['bizum','Bizum'],['cash','Efectivo']] as const).map(([method,label]) => <button type="button" key={method} className={payment===method?'gym-payment-option selected':'gym-payment-option'} aria-pressed={payment===method} onClick={() => setPayment(method)}>{label}</button>)}</div></fieldset>
           {payment !== 'cash' && <label className="gym-account-field"><span>Cuenta</span><select value={account} onChange={e=>setAccount(e.target.value)}>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
           {message && <p role="alert" className="shortcuts-feedback">{message}</p>}
+          {account === gymWallet?.id && <button type="button" className="gym-cancel-button" onClick={recharge}>Recargar monedero</button>}
           <div className="gym-dialog-actions"><button type="button" className="gym-cancel-button" onClick={() => setActive(null)}>Cancelar</button><button type="button" className="primary-button" disabled={busy} onClick={record}>Registrar gasto</button></div>
         </div>
       </div></div>}
