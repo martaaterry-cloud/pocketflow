@@ -172,7 +172,7 @@ export function selectSavingsBalance(accounts: Account[]): number {
 export function selectTotalMoney(accounts: Account[]): number {
   const daily = selectSpendableBalance(accounts)
   const savings = selectSavingsBalance(accounts)
-  return Math.round((daily + savings) * 100) / 100
+  return Math.round((daily + savings + accounts.filter(a => a.type === 'prepaid').reduce((sum, a) => sum + (a.balance ?? 0), 0)) * 100) / 100
 }
 
 /**
