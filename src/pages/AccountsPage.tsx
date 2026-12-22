@@ -44,7 +44,7 @@ export function AccountsPage({
         <span>Dinero total (derivado)</span>
         <strong>{money(finance.totals.totalMoney)}</strong>
         <div className="hero-meta">
-          <span>Cuenta diaria + Cuenta de ahorro</span>
+          <span>Cuenta diaria + ahorro + monederos</span>
         </div>
       </section>
 
@@ -174,6 +174,11 @@ export function AccountsPage({
         </section>
       )}
 
+      {finance.accounts.filter(a => a.type === 'prepaid').map(a => (
+        <section className="account-card" key={a.id} style={{ marginTop: 16 }}>
+          <div className="account-header"><div className="account-title"><AppIcon name="dumbbell" size={18}/><div><strong>{a.name}</strong><span className="account-subtitle">Saldo prepago, no disponible en tarjeta</span></div></div><strong>{money(a.balance ?? 0)}</strong></div>
+        </section>
+      ))}
       <div className="info-callout" style={{ marginTop: 24 }}>
         <p>
           <AppIcon name="info" size={16} /> <strong>Regla de integridad:</strong> El saldo actual nunca es editable directamente.
