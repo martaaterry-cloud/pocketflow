@@ -151,23 +151,21 @@ export const selectRecurringUserOutflow = selectRecurringUserCashOutflow
 export const selectRecurringMonthlyUserOutflow = selectRecurringMonthlyUserCashOutflow
 
 /**
- * Dinero para gastar = saldo actual de Cuenta diaria.
+ * Dinero para gastar = suma de cuentas de gasto; excluye ahorro y prepago.
  */
 export function selectSpendableBalance(accounts: Account[]): number {
-  const dailyAccount = accounts.find((a) => a.type === 'spending')
-  return dailyAccount?.balance ?? 0
+  return Math.round(accounts.filter(a => a.type === 'spending').reduce((sum, a) => sum + (a.balance ?? 0), 0) * 100) / 100
 }
 
 /**
- * Ahorro total = saldo actual de Cuenta Ahorro.
+ * Ahorro total = suma de cuentas de ahorro.
  */
 export function selectSavingsBalance(accounts: Account[]): number {
-  const savingsAccount = accounts.find((a) => a.type === 'savings')
-  return savingsAccount?.balance ?? 0
+  return Math.round(accounts.filter(a => a.type === 'savings').reduce((sum, a) => sum + (a.balance ?? 0), 0) * 100) / 100
 }
 
 /**
- * Dinero total = saldo Cuenta diaria + saldo Ahorro.
+ * Dinero total = cuentas de gasto, ahorro y prepago.
  */
 export function selectTotalMoney(accounts: Account[]): number {
   const daily = selectSpendableBalance(accounts)
