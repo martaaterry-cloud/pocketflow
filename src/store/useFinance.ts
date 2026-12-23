@@ -3142,7 +3142,9 @@ export function useFinance(storage: StorageAdapter = defaultAppStorage) {
       state.transactions,
       state.cashTransactions ?? [],
       now,
-      'month'
+      'month',
+      'total',
+      reconciledAccounts
     )
     const grossMonthExpenses = grossExpensesBreakdown.total
     const linkedReimbursementsMonth = selectLinkedReimbursementsForPeriod(

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account, Transaction } from '../src/models/finance'
 import { reconcileAccounts } from '../src/utils/balance'
+import { selectGrossExpensesByPaymentMethod } from '../src/utils/sharedExpenseSelectors'
 import { calculatePeriodStatistics } from '../src/utils/statisticsSelectors'
 import { selectActualMonthlySavings } from '../src/utils/planSelectors'
 import { readPendingPrepaid, stagePendingPrepaid, clearPendingPrepaid } from '../src/utils/prepaidPending'
@@ -76,4 +77,13 @@ test('offline retry keeps the original operation ID, date and amount without cro
   clearPendingPrepaid('user-a', 'stable-id', storage)
   assert.equal(readPendingPrepaid('user-a', storage), null)
   assert.throws(() => stagePendingPrepaid('user-a', { ...input, amount: 0.001 }, storage))
+})
+
+test('wallet consumption is visible but not charged to card or Bizum in gross breakdown', () => {
+  const card: Transaction = { ...session, id: 'card', accountId: 'bank-a', amount: 10, paymentMethod: 'bank' }
+  const breakdown = selectGrossExpensesByPaymentMethod([recharge, session, card], [], new Date(2026, 10, 15), 'month', 'bank', accounts)
+  assert.equal(breakdown.total, 11.5)
+  assert.equal(breakdown.bank, 10)
+  assert.equal(breakdown.prepaid, 1.5)
+  assert.equal(breakdown.items.find(i => i.id === session.id)?.paymentMethod, 'prepaid')
 })
