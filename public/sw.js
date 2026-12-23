@@ -1,5 +1,5 @@
-// PocketFlow Service Worker v0.25.35 (2026.12.23-01)
-const CACHE_NAME = 'pocketflow-v0.25.35-2026.12.23-01'
+// PocketFlow Service Worker v0.25.36 (2026.12.23-02)
+const CACHE_NAME = 'pocketflow-v0.25.36-2026.12.23-02'
 
 // Recursos estáticos iniciales a cachear
 const PRECACHE_URLS = [
