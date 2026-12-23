@@ -87,3 +87,28 @@ test('wallet consumption is visible but not charged to card or Bizum in gross br
   assert.equal(breakdown.prepaid, 1.5)
   assert.equal(breakdown.items.find(i => i.id === session.id)?.paymentMethod, 'prepaid')
 })
+
+
+test('gym session dates preserve the chosen day across month boundaries and reject future/invalid dates', async () => {
+  const { gymCalendarDay, gymSessionTimestamp } = await import('../src/utils/gymSessionDate')
+  const now = new Date(2026, 11, 1, 0, 15)
+  assert.equal(gymCalendarDay(now), '2026-12-01')
+  assert.equal(gymCalendarDay(now, -1), '2026-11-30')
+  assert.equal(gymSessionTimestamp('2026-11-30', now), '2026-11-30T12:00:00.000Z')
+  assert.throws(() => gymSessionTimestamp('2026-12-02', now))
+  assert.throws(() => gymSessionTimestamp('2026-11-31', now))
+  assert.throws(() => gymSessionTimestamp('', now))
+  const historical = { ...session, date: gymSessionTimestamp('2026-11-30', now) }
+  assert.equal(calculatePeriodStatistics([historical], [], 'month', new Date(2026, 10, 30), [], [], accounts).expenses, 1.5)
+  assert.equal(calculatePeriodStatistics([historical], [], 'month', now, [], [], accounts).expenses, 0)
+})
+
+test('pending gym session cannot silently be moved to another day on retry', () => {
+  const map = new Map<string, string>()
+  const storage = { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => { map.set(key, value) }, removeItem: (key: string) => { map.delete(key) } }
+  const { id: _id, ...input } = { ...session, accountId: 'gym-wallet', date: '2026-12-22T12:00:00.000Z' }
+  const first = stagePendingPrepaid('user-a', input, storage, () => 'gym-stable')
+  assert.deepEqual(stagePendingPrepaid('user-a', input, storage), first)
+  assert.throws(() => stagePendingPrepaid('user-a', { ...input, date: '2026-12-23T12:00:00.000Z' }, storage))
+  assert.equal(readPendingPrepaid('user-a', storage)?.date, input.date)
+})

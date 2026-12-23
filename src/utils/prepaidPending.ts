@@ -26,7 +26,8 @@ export function stagePendingPrepaid(
   if (previous) {
     if (previous.type !== input.type || previous.amount !== input.amount ||
         previous.accountId !== input.accountId || previous.toAccountId !== input.toAccountId ||
-        previous.categoryId !== input.categoryId) {
+        previous.categoryId !== input.categoryId ||
+        (input.type === 'expense' && input.accountId === 'gym-wallet' && previous.date.slice(0, 10) !== input.date.slice(0, 10))) {
       throw new Error('Hay una operación anterior pendiente. Repite la misma operación para confirmar su resultado.')
     }
     return previous
