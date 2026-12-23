@@ -54,6 +54,16 @@ jobs:
           PAYROLL_TEST_CONTAINER: ${{ job.services['payroll-postgres'].id }}
         run: node scripts/testPayrollRls.mjs
 
+      - name: Test cash classification
+        env:
+          PAYROLL_TEST_CONTAINER: ${{ job.services['payroll-postgres'].id }}
+        run: node scripts/testCashNature.mjs
+
+      - name: Test prepaid concurrency and operation receipts
+        env:
+          PAYROLL_TEST_CONTAINER: ${{ job.services['payroll-postgres'].id }}
+        run: node scripts/testPrepaidWallets.mjs
+
       - name: Build project
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL || 'https://xcarqzopfaozxugfhslo.supabase.co' }}
