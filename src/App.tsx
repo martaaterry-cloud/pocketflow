@@ -1,5 +1,5 @@
 import { usePayroll } from './hooks/usePayroll'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
 import type { User } from '@supabase/supabase-js'
 import { AddTransactionModal } from './components/AddTransactionModal'
@@ -460,7 +460,7 @@ export default function App() {
   const [selectedSharedTx, setSelectedSharedTx] = useState<Transaction | CashTransaction | null>(null)
   const [editingCashTx, setEditingCashTx] = useState<CashTransaction | null>(null)
   const [protectedTx, setProtectedTx] = useState<Transaction | null>(null)
-  const ordinaryAccounts = finance.accounts.filter(a => a.type !== 'prepaid')
+  const ordinaryAccounts = useMemo(() => finance.accounts.filter(a => a.type !== 'prepaid'), [finance.accounts])
 
   const handleOpenAdd = () => {
     setIsActionSheetOpen(true)
