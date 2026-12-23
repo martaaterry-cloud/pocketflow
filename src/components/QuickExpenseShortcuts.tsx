@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CreateTransactionInput, PaymentMethod, Transaction } from '../models/finance'
+import type { CreateTransactionInput, PaymentMethod } from '../models/finance'
 import type { ReturnTypeFinance } from '../types'
 import { getSupabase } from '../services/supabase/supabaseClient'
 import { fromDbTransaction, toDbTransaction } from '../services/supabase/supabaseSync'
 import { AppIcon } from '../ui/icons'
 import { money } from '../utils/money'
+import { readPendingPrepaid, stagePendingPrepaid, clearPendingPrepaid } from '../utils/prepaidPending'
 
 type Shortcut = {
   id: string
@@ -59,20 +60,26 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
   const featured = ordered.filter(s => s.pinned).slice(0, LIMIT)
 
   useEffect(() => {
-    if (!userId) { setItems([]); return }
+    setItems([])
+    if (!userId) return
+    const cacheKey = 'pocketflow:quick-shortcuts:' + userId
+    try { const cached = JSON.parse(localStorage.getItem(cacheKey) || '[]') as Shortcut[]; if (Array.isArray(cached)) setItems(cached.filter(s => s.user_id === userId)) } catch { /* cache is optional */ }
     let live = true
     const client = getSupabase()
     const refresh = async () => {
       const { data, error } = await client.from('quick_expense_shortcuts').select('*').eq('user_id', userId).order('position')
       if (!live) return
       if (error) { setMessage('No se pudieron cargar los accesos.'); return }
-      setItems((data ?? []) as Shortcut[])
+      const next = (data ?? []) as Shortcut[]
+      setItems(next)
+      try { localStorage.setItem(cacheKey, JSON.stringify(next)) } catch { /* cache is optional */ }
     }
     void refresh()
+    window.addEventListener('online', refresh)
     const channel = client.channel('quick-expense-shortcuts-' + userId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'quick_expense_shortcuts', filter: 'user_id=eq.' + userId }, () => { void refresh() })
       .subscribe()
-    return () => { live = false; void client.removeChannel(channel) }
+    return () => { live = false; window.removeEventListener('online', refresh); void client.removeChannel(channel) }
   }, [userId])
 
   const openEdit = (item: Shortcut | 'new') => {
@@ -91,13 +98,22 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
     setActive(item); setMenu(false); setMessage(''); setRecharging(false); setRechargeAmount('15')
     setAmount(String(item.amount).replace('.', ','))
     setPayment(item.payment_method)
-    if (isGymShortcut(item)) { setAmount('1,50'); setPayment('bank'); setAccount('gym-wallet'); if (!gymWallet) setMessage('El monedero aún no está sincronizado.'); return }
+    if (isGymShortcut(item)) {
+      setAmount('1,50'); setPayment('bank'); setAccount('gym-wallet')
+      if (!gymWallet) { setMessage('El monedero aún no está sincronizado.'); return }
+      try {
+        const pending = userId ? readPendingPrepaid(userId, localStorage) : null
+        if (pending?.type === 'transfer' && pending.toAccountId === gymWallet.id) { setRecharging(true); setRechargeAmount(String(pending.amount).replace('.', ',')) }
+        if (pending) setMessage('Hay una operación pendiente de confirmar: ' + pending.description + ' · ' + money(pending.amount))
+      } catch { setMessage('No se pudo leer la operación pendiente.') }
+      return
+    }
     setAccount(item.account_id && accounts.some(a => a.id === item.account_id) ? item.account_id : defaultAccount)
   }
   const refresh = async () => {
     if (!userId) return
     const { data } = await getSupabase().from('quick_expense_shortcuts').select('*').eq('user_id', userId).order('position')
-    if (data) setItems(data as Shortcut[])
+    if (data) { setItems(data as Shortcut[]); try { localStorage.setItem('pocketflow:quick-shortcuts:' + userId, JSON.stringify(data)) } catch { /* cache is optional */ } }
   }
   const save = async () => {
     const value = amountValue(amount)
@@ -129,14 +145,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
   // cannot reserve shared balance; retry the same durable transaction ID.
   const submitPrepaid = async (input: CreateTransactionInput) => {
     if (!userId) throw new Error('Inicia sesión para utilizar el monedero.')
-    const key = 'pocketflow:prepaid-pending:' + userId
-    const saved = localStorage.getItem(key)
-    const previous = saved ? JSON.parse(saved) as Transaction : null
-    if (previous && (previous.type !== input.type || previous.amount !== input.amount || previous.accountId !== input.accountId || previous.toAccountId !== input.toAccountId || previous.categoryId !== input.categoryId)) {
-      throw new Error('Hay una operación anterior pendiente. Repite la misma operación para confirmar su resultado.')
-    }
-    const tx: Transaction = previous ?? { ...input, id: crypto.randomUUID() }
-    localStorage.setItem(key, JSON.stringify(tx))
+    const tx = stagePendingPrepaid(userId, input, localStorage)
     if (!navigator.onLine) throw new Error('Operación guardada como pendiente en este dispositivo. Vuelve a pulsar la misma operación al recuperar la conexión. El saldo no cambia hasta confirmarla.')
     const client = getSupabase()
     const { error } = await client.from('transactions').upsert(toDbTransaction(tx, userId), { onConflict: 'id,user_id', ignoreDuplicates: true })
@@ -144,7 +153,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
       // A constraint violation is a definitive rejection. Network uncertainty
       // must retain the ID so a later retry cannot charge twice.
       if (error.code === '23514') {
-        localStorage.removeItem(key)
+        clearPendingPrepaid(userId, tx.id, localStorage)
         throw new Error('Saldo insuficiente o movimiento no permitido. Comprueba el saldo actualizado.')
       }
       throw new Error('No se pudo confirmar. Reintenta la misma operación con conexión.')
@@ -152,7 +161,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
     const { data, error: readError } = await client.from('transactions').select('*').eq('id', tx.id).eq('user_id', userId).single()
     if (readError || !data) throw new Error('Confirmación pendiente. Reintenta la misma operación.')
     finance.applyRemoteInsertTransaction(fromDbTransaction(data))
-    localStorage.removeItem(key)
+    clearPendingPrepaid(userId, tx.id, localStorage)
   }
   const record = async () => {
     if (!active || lock.current) return
@@ -180,6 +189,8 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
     if (!Number.isFinite(value) || value <= 0 || Math.abs(value * 100 - Math.round(value * 100)) > 0.000001) { setMessage('Introduce un importe válido con dos decimales como máximo.'); return }
     lock.current = true; setBusy(true); setMessage('')
     try {
+      const pending = userId ? readPendingPrepaid(userId, localStorage) : null
+      if (!pending && value > (accounts.find(a => a.id === defaultAccount)?.balance ?? 0)) throw new Error('Saldo bancario insuficiente para recargar.')
       await submitPrepaid({ type: 'transfer', amount: value, accountId: defaultAccount, toAccountId: gymWallet.id, description: 'Recarga monedero gimnasio', date: new Date().toISOString(), specialType: 'transfer' })
       setRecharging(false)
       setMessage('Recarga confirmada.')
