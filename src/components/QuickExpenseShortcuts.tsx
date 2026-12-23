@@ -28,6 +28,7 @@ const ICONS = [
 ] as const
 const LIMIT = 3
 const amountValue = (value: string) => Number(value.replace(',', '.'))
+const isGymShortcut = (item: Shortcut) => item.account_id === 'gym-wallet' || /gimnasio rafa/i.test(item.name)
 
 export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance }) {
   const userId = finance.userId
@@ -90,7 +91,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
     setActive(item); setMenu(false); setMessage(''); setRecharging(false); setRechargeAmount('15')
     setAmount(String(item.amount).replace('.', ','))
     setPayment(item.payment_method)
-    if (gymWallet && /gimnasio rafa/i.test(item.name)) { setAmount('1,50'); setPayment('bank'); setAccount(gymWallet.id); return }
+    if (isGymShortcut(item)) { setAmount('1,50'); setPayment('bank'); setAccount('gym-wallet'); if (!gymWallet) setMessage('El monedero aún no está sincronizado.'); return }
     setAccount(item.account_id && accounts.some(a => a.id === item.account_id) ? item.account_id : defaultAccount)
   }
   const refresh = async () => {
@@ -127,7 +128,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
   // Wallet operations are not applied optimistically. A disconnected device
   // cannot reserve shared balance; retry the same durable transaction ID.
   const submitPrepaid = async (input: CreateTransactionInput) => {
-    if (!userId || !navigator.onLine) throw new Error('Necesitas conexión para confirmar una operación del monedero.')
+    if (!userId) throw new Error('Inicia sesión para utilizar el monedero.')
     const key = 'pocketflow:prepaid-pending:' + userId
     const saved = localStorage.getItem(key)
     const previous = saved ? JSON.parse(saved) as Transaction : null
@@ -136,6 +137,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
     }
     const tx: Transaction = previous ?? { ...input, id: crypto.randomUUID() }
     localStorage.setItem(key, JSON.stringify(tx))
+    if (!navigator.onLine) throw new Error('Operación guardada como pendiente en este dispositivo. Vuelve a pulsar la misma operación al recuperar la conexión. El saldo no cambia hasta confirmarla.')
     const client = getSupabase()
     const { error } = await client.from('transactions').upsert(toDbTransaction(tx, userId), { onConflict: 'id,user_id', ignoreDuplicates: true })
     if (error) {
@@ -154,15 +156,16 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
   }
   const record = async () => {
     if (!active || lock.current) return
-    const isGym = Boolean(gymWallet && /gimnasio rafa/i.test(active.name))
+    const isGym = isGymShortcut(active)
+    if (isGym && !gymWallet) { setMessage('El monedero aún no está sincronizado.'); return }
     const value = isGym ? 1.5 : amountValue(amount)
-    if (!Number.isFinite(value) || value <= 0) { setMessage('Introduce un importe válido.'); return }
+    if (!Number.isFinite(value) || value <= 0 || Math.abs(value * 100 - Math.round(value * 100)) > 0.000001) { setMessage('Introduce un importe válido con dos decimales como máximo.'); return }
     const target = isGym ? gymWallet?.id : account
     const prepaid = accounts.find(a => a.id === target && a.type === 'prepaid')
     if ((isGym || payment !== 'cash') && !target) { setMessage('Selecciona una cuenta.'); return }
     lock.current = true; setBusy(true); setMessage('')
     try {
-      const common = { type: 'expense' as const, amount: value, description: active.name, date: new Date().toISOString(), categoryId: active.category_id, paymentMethod: isGym ? 'bank' as const : payment }
+      const common = { type: 'expense' as const, amount: value, description: active.name, date: new Date().toISOString(), categoryId: isGym ? 'sport' : active.category_id, paymentMethod: isGym ? 'bank' as const : payment }
       if (target && prepaid && (isGym || payment !== 'cash')) {
         await submitPrepaid({ ...common, accountId: target, expenseNature: 'variable' })
       } else if (payment === 'cash') finance.addCashTransaction(common)
@@ -191,7 +194,7 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
     if (error) setMessage('No se pudo actualizar el acceso.')
     await refresh(); setBusy(false)
   }
-  const gymActive = Boolean(active && gymWallet && /gimnasio rafa/i.test(active.name))
+  const gymActive = Boolean(active && isGymShortcut(active))
   return (
     <>
       <div className="quick-expense-bar" aria-label="Accesos rápidos personales">
@@ -246,16 +249,16 @@ export function QuickExpenseShortcuts({ finance }: { finance: ReturnTypeFinance 
         <div className="gym-dialog-body">
           {gymActive ? <>
             <div className="shortcuts-preview"><div><small>SALDO DEL MONEDERO</small><strong>{money(gymWallet?.balance ?? 0)}</strong><span>{Math.floor(Math.round((gymWallet?.balance ?? 0) * 100) / 150)} entrenamientos disponibles · 1,50 € por sesión</span></div></div>
-            <p>La sesión se descuenta del monedero. Se confirma con conexión para evitar gastar el mismo saldo en dos dispositivos.</p>
+            <p>La sesión se descuenta del monedero cuando el servidor la confirma. Sin conexión queda pendiente; reintenta la misma operación al volver a conectarte.</p>
           </> : <>
           <label className="gym-account-field"><span>Importe del gasto (€)</span><input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)}/></label>
           <fieldset className="gym-payment-methods"><legend>Método de pago</legend><div className="gym-payment-options">{([['bank','Tarjeta'],['bizum','Bizum'],['cash','Efectivo']] as const).map(([method,label]) => <button type="button" key={method} className={payment===method?'gym-payment-option selected':'gym-payment-option'} aria-pressed={payment===method} onClick={() => setPayment(method)}>{label}</button>)}</div></fieldset>
           {payment !== 'cash' && <label className="gym-account-field"><span>Cuenta</span><select value={account} onChange={e=>setAccount(e.target.value)}>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
           </>}
           {message && <p role="alert" className="shortcuts-feedback">{message}</p>}
-          {gymActive && <button type="button" className="gym-cancel-button" disabled={busy} onClick={() => setRecharging(!recharging)}>{recharging ? 'Cerrar recarga' : 'Recargar monedero'}</button>}
+          {gymActive && <button type="button" className="gym-cancel-button" disabled={busy || !gymWallet} onClick={() => setRecharging(!recharging)}>{recharging ? 'Cerrar recarga' : 'Recargar monedero'}</button>}
           {gymActive && recharging && <><label className="gym-account-field"><span>Importe de la recarga (€)</span><input inputMode="decimal" value={rechargeAmount} onChange={e => setRechargeAmount(e.target.value)} disabled={busy}/></label><p>Desde {accounts.find(a => a.id === defaultAccount)?.name ?? 'cuenta bancaria'}. No se registra como gasto.</p><button type="button" className="primary-button" disabled={busy || !defaultAccount} onClick={() => void recharge()}>Confirmar recarga</button></>}
-          <div className="gym-dialog-actions"><button type="button" className="gym-cancel-button" disabled={busy} onClick={() => setActive(null)}>Cancelar</button><button type="button" className="primary-button" disabled={busy || recharging} onClick={() => void record()}>{busy ? 'Confirmando…' : gymActive ? 'Registrar sesión · 1,50 €' : 'Registrar gasto'}</button></div>
+          <div className="gym-dialog-actions"><button type="button" className="gym-cancel-button" disabled={busy} onClick={() => setActive(null)}>Cancelar</button><button type="button" className="primary-button" disabled={busy || recharging || (gymActive && !gymWallet)} onClick={() => void record()}>{busy ? 'Confirmando…' : gymActive ? 'Registrar sesión · 1,50 €' : 'Registrar gasto'}</button></div>
         </div>
       </div></div>}
     </>
