@@ -3318,7 +3318,7 @@ export function useFinance(storage: StorageAdapter = defaultAppStorage) {
       setState((prev) => {
         const next = {
           ...prev,
-          accounts: prev.accounts.map((a) => (a.id === acc.id ? acc : a)),
+          accounts: prev.accounts.some(a => a.id === acc.id) ? prev.accounts.map((a) => (a.id === acc.id ? acc : a)) : [...prev.accounts, acc],
         }
         persistStateAsync(next)
         return next
