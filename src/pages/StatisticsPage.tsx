@@ -28,8 +28,8 @@ export function StatisticsPage({
 
   // Estadísticas del periodo actual
   const stats = useMemo(() => {
-    return calculatePeriodStatistics(finance.transactions, finance.categories, period, now, finance.cashTransactions, finance.expenseShares)
-  }, [finance.transactions, finance.cashTransactions, finance.expenseShares, finance.categories, period, now])
+    return calculatePeriodStatistics(finance.transactions, finance.categories, period, now, finance.cashTransactions, finance.expenseShares, finance.accounts)
+  }, [finance.transactions, finance.cashTransactions, finance.expenseShares, finance.categories, finance.accounts, period, now])
 
   // Estadísticas del periodo anterior para comparativa (especialmente mes y semana)
   const comparison = useMemo(() => {
@@ -42,11 +42,12 @@ export function StatisticsPage({
       period,
       prevRange.start,
       finance.cashTransactions,
-      finance.expenseShares
+      finance.expenseShares,
+      finance.accounts
     )
 
     return compareWithPreviousPeriod(stats.netExpenses, prevStats.netExpenses)
-  }, [finance.transactions, finance.cashTransactions, finance.expenseShares, finance.categories, period, now, stats.netExpenses])
+  }, [finance.transactions, finance.cashTransactions, finance.expenseShares, finance.categories, finance.accounts, period, now, stats.netExpenses])
 
   const periodLabels: Record<StatsPeriod, string> = {
     day: 'Día',
