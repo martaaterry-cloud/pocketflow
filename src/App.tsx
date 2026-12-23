@@ -459,12 +459,18 @@ export default function App() {
   const [payDebtShareId, setPayDebtShareId] = useState<string | undefined>(undefined)
   const [selectedSharedTx, setSelectedSharedTx] = useState<Transaction | CashTransaction | null>(null)
   const [editingCashTx, setEditingCashTx] = useState<CashTransaction | null>(null)
+  const [protectedTx, setProtectedTx] = useState<Transaction | null>(null)
+  const ordinaryAccounts = finance.accounts.filter(a => a.type !== 'prepaid')
 
   const handleOpenAdd = () => {
     setIsActionSheetOpen(true)
   }
 
   const handleSelectTransaction = (tx: Transaction | CashTransaction) => {
+    if ('accountId' in tx && (tx.specialType === 'account_adjustment' || finance.accounts.some(a => a.type === 'prepaid' && (a.id === tx.accountId || a.id === tx.toAccountId)))) {
+      setProtectedTx(tx)
+      return
+    }
     if (tx.isShared) {
       setSelectedSharedTx(tx)
     } else {
@@ -720,7 +726,7 @@ export default function App() {
           setIsPayDebtModalOpen(false)
           setPayDebtShareId(undefined)
         }}
-        accounts={finance.accounts}
+        accounts={ordinaryAccounts}
         transactions={finance.transactions}
         expenseShares={finance.expenseShares}
         cashTransactions={finance.cashTransactions}
@@ -779,11 +785,23 @@ export default function App() {
         onDelete={(id) => finance.deleteCashTransaction(id)}
       />
 
+      {protectedTx && <div className="modal-backdrop" onClick={() => setProtectedTx(null)}>
+        <div className="modal gym-register-modal shortcuts-modal" role="dialog" aria-modal="true" aria-label="Detalle del movimiento" onClick={e => e.stopPropagation()}>
+          <header className="modal-header shortcuts-modal-header"><div><h2>{protectedTx.description}</h2><p>{protectedTx.specialType === 'account_adjustment' ? 'Conciliación · no es consumo' : 'Movimiento del monedero'}</p></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setProtectedTx(null)}>✕</button></header>
+          <div className="gym-dialog-body">
+            <div className="shortcuts-preview"><div><strong>{money(protectedTx.amount)}</strong><span>{new Date(protectedTx.date).toLocaleDateString('es-ES')}</span></div></div>
+            {protectedTx.note && <p>{protectedTx.note}</p>}
+            {protectedTx.specialType !== 'account_adjustment' && <button className="gym-cancel-button" type="button" onClick={() => { if (window.confirm('¿Eliminar este movimiento del monedero? El saldo se actualizará tras confirmarlo el servidor.')) { finance.deleteTransaction(protectedTx.id); setProtectedTx(null) } }}>Eliminar movimiento</button>}
+            <button type="button" className="primary-button" onClick={() => setProtectedTx(null)}>Cerrar</button>
+          </div>
+        </div>
+      </div>}
+
       <AddTransactionModal
         key={selectedTx?.id || (isModalOpen ? 'open-new-modal' : 'closed-new-modal')}
         open={isModalOpen}
         onClose={handleCloseModal}
-        accounts={finance.accounts}
+        accounts={ordinaryAccounts}
         categories={finance.categories}
         transactions={finance.transactions}
         expenseShares={finance.expenseShares}
@@ -813,7 +831,7 @@ export default function App() {
       <AdjustBalanceModal
         open={isAdjustBalanceModalOpen}
         onClose={() => setIsAdjustBalanceModalOpen(false)}
-        accounts={finance.accounts}
+        accounts={ordinaryAccounts}
         cashBalance={selectCashBalance(finance.cashTransactions)}
         onAdjustCash={(realAmt, date, note) => {
           finance.adjustCashToAmount(realAmt, date, note)
