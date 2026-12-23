@@ -10,8 +10,8 @@ export function AccountsPage({
   finance: ReturnTypeFinance
   onBack: () => void
 }) {
-  const dailyAccount = finance.accounts.find((a) => a.type === 'spending')
-  const savingsAccount = finance.accounts.find((a) => a.type === 'savings')
+  const dailyAccounts = finance.accounts.filter(a => a.type === 'spending')
+  const savingsAccounts = finance.accounts.filter(a => a.type === 'savings')
 
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null)
   const [tempInitialBalance, setTempInitialBalance] = useState('')
@@ -49,8 +49,8 @@ export function AccountsPage({
       </section>
 
       {/* Cuenta diaria */}
-      {dailyAccount && (
-        <section className="account-card">
+      {dailyAccounts.map(dailyAccount => (
+        <section className="account-card" key={dailyAccount.id}>
           <div className="account-header">
             <div className="account-title">
               <span className="account-icon spending">
@@ -109,11 +109,11 @@ export function AccountsPage({
             )}
           </div>
         </section>
-      )}
+      ))}
 
       {/* Cuenta Ahorro */}
-      {savingsAccount && (
-        <section className="account-card" style={{ marginTop: 16 }}>
+      {savingsAccounts.map(savingsAccount => (
+        <section className="account-card" key={savingsAccount.id} style={{ marginTop: 16 }}>
           <div className="account-header">
             <div className="account-title">
               <span className="account-icon savings">
@@ -172,7 +172,7 @@ export function AccountsPage({
             )}
           </div>
         </section>
-      )}
+      ))}
 
       {finance.accounts.filter(a => a.type === 'prepaid').map(a => (
         <section className="account-card" key={a.id} style={{ marginTop: 16 }}>
