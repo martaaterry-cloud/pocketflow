@@ -404,6 +404,9 @@ export function useFinance(storage: StorageAdapter = defaultAppStorage) {
 
   const addTransaction = useCallback(
     (input: CreateTransactionInput): Transaction => {
+      if (state.accounts.some(a => a.type === 'prepaid' && (a.id === input.accountId || a.id === input.toAccountId))) {
+        throw new Error('Las operaciones prepago se confirman desde el monedero de Inicio.')
+      }
       const newTx: Transaction = {
         ...input,
         id: crypto.randomUUID(),
@@ -814,6 +817,9 @@ export function useFinance(storage: StorageAdapter = defaultAppStorage) {
       }
 
       const existingTx = state.transactions[existingIndex]
+      if (state.accounts.some(a => a.type === 'prepaid' && [existingTx.accountId, existingTx.toAccountId, updates.accountId, updates.toAccountId].includes(a.id))) {
+        throw new Error('Las operaciones prepago requieren confirmación del servidor.')
+      }
       const isSameType = !updates.type || updates.type === existingTx.type
 
       const updatedTx: Transaction = {
@@ -998,6 +1004,27 @@ export function useFinance(storage: StorageAdapter = defaultAppStorage) {
   const deleteTransaction = useCallback(
     (id: string) => {
       const txToDelete = state.transactions.find((t) => t.id === id)
+      if (txToDelete && state.accounts.some(a => a.type === 'prepaid' && (a.id === txToDelete.accountId || a.id === txToDelete.toAccountId))) {
+        if (!syncUserId || !navigator.onLine) {
+          window.alert('Conéctate a internet para eliminar un movimiento del monedero.')
+          return
+        }
+        onSyncStatusChangeRef.current?.('syncing')
+        void getSupabase().from('transactions').delete().eq('id', id).eq('user_id', syncUserId).then(({error}) => {
+          if (error) {
+            onSyncStatusChangeRef.current?.('error')
+            window.alert('No se pudo eliminar: el monedero necesita un saldo suficiente y conexión.')
+            return
+          }
+          setState(prev => {
+            const next = { ...prev, transactions: prev.transactions.filter(t => t.id !== id) }
+            persistStateAsync(next)
+            return next
+          })
+          onSyncStatusChangeRef.current?.('up_to_date')
+        })
+        return
+      }
       const sharesToDelete = (state.expenseShares ?? []).filter((s) => s.expenseTransactionId === id)
       const remainingShares = (state.expenseShares ?? []).filter(
         (s) => s.expenseTransactionId !== id
@@ -1051,7 +1078,7 @@ export function useFinance(storage: StorageAdapter = defaultAppStorage) {
         )
       }
     },
-    [state, commit, dispatchSync]
+    [state, commit, dispatchSync, syncUserId, persistStateAsync]
   )
 
   /* ==========================================================================
@@ -1060,6 +1087,7 @@ export function useFinance(storage: StorageAdapter = defaultAppStorage) {
 
   const updateAccountInitialBalance = useCallback(
     (accountId: string, newInitialBalance: number) => {
+      if (state.accounts.some(a => a.id === accountId && a.type === 'prepaid')) return
       const sanitized = isNaN(newInitialBalance) ? 0 : Math.round(newInitialBalance * 100) / 100
       const nextAccounts = state.accounts.map((acc) =>
         acc.id === accountId ? { ...acc, initialBalance: sanitized } : acc
