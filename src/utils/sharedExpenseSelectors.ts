@@ -113,7 +113,7 @@ export function selectGrossExpensesByPaymentMethod(
   const prepaidIds = new Set(accounts.filter(a => a.type === 'prepaid').map(a => a.id))
   const items: GrossExpenseItem[] = classifyEconomicMovements(transactions, cashTransactions)
     .filter((m) => isPersonalExpense(m) && (source === 'total' || m.source === source) && inEconomicMonth(m.transaction.date, referenceDate, scope))
-    .map((movement) => {
+    .map((movement): GrossExpenseItem => {
       const t = movement.transaction
       const gross = roundMoney(Math.abs(Number(t.amount) || 0))
       return { id: t.id, description: t.description, amount: gross, date: t.date,
