@@ -2,6 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account, Transaction } from '../src/models/finance'
 import { reconcileAccounts } from '../src/utils/balance'
+import { calculatePeriodStatistics } from '../src/utils/statisticsSelectors'
+import { selectActualMonthlySavings } from '../src/utils/planSelectors'
+import { readPendingPrepaid, stagePendingPrepaid, clearPendingPrepaid } from '../src/utils/prepaidPending'
 import { selectSpendableBalance, selectSavingsBalance, selectTotalMoney } from '../src/utils/financeSelectors'
 
 const accounts: Account[] = [
@@ -37,4 +40,40 @@ test('savings transfer and interest affect total exactly as expected', () => {
   const state = reconcileAccounts(accounts, [transfer, interest])
   assert.equal(selectSavingsBalance(state), 71.59)
   assert.equal(selectTotalMoney(state), 189.09)
+})
+
+test('transfers, reconciliation, and interest have separate economic classification', () => {
+  const deposit: Transaction = { ...recharge, id: 'deposit', toAccountId: 'saving-b', amount: 10 }
+  const internal: Transaction = { ...deposit, id: 'internal', accountId: 'saving-a', amount: 5 }
+  const adjustment: Transaction = { ...session, id: 'adjustment', accountId: 'bank-a', amount: 4, specialType: 'account_adjustment' }
+  const reclass: Transaction = { ...deposit, id: 'reclass', accountId: 'saving-b', toAccountId: 'bank-a', amount: 3, specialType: 'account_adjustment' }
+  const interest: Transaction = { id: 'interest', type: 'income', amount: 1.59, accountId: 'saving-b', date: '2026-11-30', description: 'Interest', incomeKind: 'income' }
+  const txs = [recharge, session, deposit, internal, adjustment, reclass, interest]
+  const ref = new Date(2026, 10, 15)
+  const stats = calculatePeriodStatistics(txs, [], 'month', ref, [], [], accounts)
+  assert.equal(stats.expenses, 1.5)
+  assert.equal(stats.netExpenses, 1.5)
+  assert.equal(stats.realIncome, 1.59)
+  assert.equal(stats.savingsTransferred, 10)
+  assert.equal(selectActualMonthlySavings(txs, accounts, ref), 10)
+})
+
+test('offline retry keeps the original operation ID, date and amount without crossing users', () => {
+  const map = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => { map.set(key, value) },
+    removeItem: (key: string) => { map.delete(key) },
+  }
+  const { id: _id, ...input } = session
+  const first = stagePendingPrepaid('user-a', input, storage, () => 'stable-id')
+  const retry = stagePendingPrepaid('user-a', { ...input, date: '2026-11-12' }, storage, () => 'must-not-use')
+  assert.deepEqual(retry, first)
+  assert.equal(readPendingPrepaid('user-b', storage), null)
+  assert.throws(() => stagePendingPrepaid('user-a', { ...input, amount: 3 }, storage))
+  clearPendingPrepaid('user-a', 'another-id', storage)
+  assert.equal(readPendingPrepaid('user-a', storage)?.id, 'stable-id')
+  clearPendingPrepaid('user-a', 'stable-id', storage)
+  assert.equal(readPendingPrepaid('user-a', storage), null)
+  assert.throws(() => stagePendingPrepaid('user-a', { ...input, amount: 0.001 }, storage))
 })
