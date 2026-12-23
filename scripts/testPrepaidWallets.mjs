@@ -16,8 +16,8 @@ create schema auth;
 create table auth.users(id uuid primary key);
 insert into auth.users values ('${userA}'),('${userB}');
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
-do $ begin create role authenticated nologin; exception when duplicate_object then null; end $;
-do $ begin create role anon nologin; exception when duplicate_object then null; end $;
+do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 grant usage on schema auth,public to authenticated;
 create table public.accounts(id text, user_id uuid, type text not null, initial_balance numeric not null, updated_at timestamptz, primary key(id,user_id));
 create table public.transactions(id text, user_id uuid, type text not null, amount numeric check(amount>0), account_id text, to_account_id text, is_shared boolean, paid_by text, date timestamptz, special_type text, category_id text, primary key(id,user_id), foreign key(account_id,user_id) references accounts(id,user_id), foreign key(to_account_id,user_id) references accounts(id,user_id));
@@ -71,16 +71,16 @@ do $$ begin
 end $$;
 `)
 run(role + `
-do $ begin
+do $$ begin
   begin update public.transactions set account_id='bank' where id='after-recharge'; raise exception 'Stale client rewrote wallet history'; exception when check_violation then null; end;
   begin insert into public.transactions(id,user_id,type,amount,account_id) values('fraction','${userA}','expense',0.001,'wallet'); raise exception 'Sub-cent wallet expense accepted'; exception when check_violation then null; end;
   begin delete from public.prepaid_operation_receipts where operation_id='after-recharge'; raise exception 'Receipt delete accepted'; exception when insufficient_privilege then null; end;
   if exists(select 1 from public.prepaid_operation_receipts where user_id='${userB}') then raise exception 'Receipt RLS leak'; end if;
-end $;
+end $$;
 delete from public.transactions where id='after-recharge';
-do $ begin
+do $$ begin
   begin ${session('after-recharge')}; raise exception 'Deleted operation replayed'; exception when check_violation then null; end;
   if exists(select 1 from public.transactions where id='after-recharge') then raise exception 'Deleted transaction resurrected'; end if;
-end $;
+end $$;
 `)
 console.log('PREPAID_OK: concurrent spend, durable replay, recharge, negative balance, stale updates and RLS')
