@@ -145,7 +145,7 @@ export function HomePage({
     homeReferenceDate, 'month', cashTransactions, finance.expenseShares, 'bank'),
     [finance.transactions, finance.categories, homeReferenceDate, cashTransactions, finance.expenseShares])
   const bankGrossBreakdown = useMemo(() => selectGrossExpensesByPaymentMethod(finance.transactions, cashTransactions,
-    homeReferenceDate, 'month', 'bank'), [finance.transactions, cashTransactions, homeReferenceDate])
+    homeReferenceDate, 'month', 'bank', finance.accounts), [finance.transactions, cashTransactions, homeReferenceDate, finance.accounts])
   const displayGrossExpenses = bankSummary.grossExpenses
   const displayNetExpenses = bankSummary.netExpenses
   const bankMovements = homeMonthUnifiedMovements.filter((m) => m.source === 'bank')

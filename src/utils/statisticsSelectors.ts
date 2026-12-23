@@ -142,7 +142,8 @@ export function filterTransactionsByRange(transactions: Transaction[], range: Da
  */
 export function calculatePeriodStatistics(
   transactions: Transaction[], categories: Category[], period: StatsPeriod,
-  referenceDate: Date = new Date(), cashTransactions: CashTransaction[] = [], expenseShares: ExpenseShare[] = []
+  referenceDate: Date = new Date(), cashTransactions: CashTransaction[] = [], expenseShares: ExpenseShare[] = [],
+  accounts?: import('../models/finance').Account[]
 ): PeriodStatistics {
   const dateRange = getLocalDateRange(period, referenceDate)
   const summary = selectEconomicSummaryForRange(transactions, cashTransactions, dateRange, expenseShares)
@@ -154,8 +155,9 @@ export function calculatePeriodStatistics(
     .filter((m) => inEconomicRange(m.transaction.date, dateRange))
   const cashWithdrawals = roundMoney(movements.filter((m) => m.source === 'bank' &&
     (m.transaction as Transaction).specialType === 'cash_withdrawal').reduce((sum, m) => sum + m.transaction.amount, 0))
+  const savingsIds = new Set(accounts ? accounts.filter(a => a.type === 'savings').map(a => a.id) : ['savings'])
   const savingsTransferred = roundMoney(movements.filter((m) => m.kind === 'transfer' && m.source === 'bank' &&
-    (m.transaction as Transaction).toAccountId === 'savings').reduce((sum, m) => sum + m.transaction.amount, 0))
+    savingsIds.has((m.transaction as Transaction).toAccountId ?? '') && !savingsIds.has((m.transaction as Transaction).accountId)).reduce((sum, m) => sum + m.transaction.amount, 0))
   const top = categoryBreakdown[0]
   // Un único universo de importes netos para todas las series.
   const timeSeries = generateTimeSeries(expenses.map((e) => ({ ...e.movement.transaction, amount: e.net })), period, dateRange)

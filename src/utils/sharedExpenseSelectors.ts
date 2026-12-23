@@ -1,5 +1,6 @@
 import { classifyEconomicMovements, economicDate, inEconomicMonth, inEconomicRange, isPersonalExpense, roundMoney, type EconomicMovement, type EconomicSource } from './economicClassification'
 import type {
+  Account,
   Category,
   ExpenseShare,
   ExpenseShareStatus,
@@ -85,7 +86,7 @@ export interface GrossExpenseItem {
   amount: number
   date: string
   categoryId?: string
-  paymentMethod: 'bank' | 'bizum' | 'cash'
+  paymentMethod: 'bank' | 'bizum' | 'cash' | 'prepaid'
   isCash?: boolean
   payerName?: string
   rawTx: Transaction | CashTransaction
@@ -96,6 +97,7 @@ export interface GrossExpensesBreakdown {
   bank: number
   bizum: number
   cash: number
+  prepaid?: number
   items: GrossExpenseItem[]
 }
 
@@ -106,20 +108,21 @@ export interface GrossExpensesBreakdown {
 export function selectGrossExpensesByPaymentMethod(
   transactions: Transaction[] = [], cashTransactions: CashTransaction[] = [],
   referenceDate: Date = new Date(), scope: 'month' | 'all' = 'month',
-  source: EconomicSource = 'total'
+  source: EconomicSource = 'total', accounts: Account[] = []
 ): GrossExpensesBreakdown {
+  const prepaidIds = new Set(accounts.filter(a => a.type === 'prepaid').map(a => a.id))
   const items: GrossExpenseItem[] = classifyEconomicMovements(transactions, cashTransactions)
     .filter((m) => isPersonalExpense(m) && (source === 'total' || m.source === source) && inEconomicMonth(m.transaction.date, referenceDate, scope))
-    .map((movement) => {
+    .map((movement): GrossExpenseItem => {
       const t = movement.transaction
       const gross = roundMoney(Math.abs(Number(t.amount) || 0))
       return { id: t.id, description: t.description, amount: gross, date: t.date,
-        categoryId: t.categoryId, paymentMethod: t.paymentMethod || (movement.source === 'cash' ? 'cash' : 'bank'),
+        categoryId: t.categoryId, paymentMethod: movement.source === 'bank' && prepaidIds.has((t as Transaction).accountId) ? 'prepaid' : (t.paymentMethod || (movement.source === 'cash' ? 'cash' : 'bank')),
         isCash: movement.source === 'cash', payerName: t.payerName, rawTx: t }
     }).sort((a, b) => economicDate(b.date).getTime() - economicDate(a.date).getTime())
-  const sum = (method: 'bank' | 'bizum' | 'cash') => roundMoney(items.filter((i) => i.paymentMethod === method).reduce((acc, i) => acc + i.amount, 0))
-  const bank = sum('bank'), bizum = sum('bizum'), cash = sum('cash')
-  return { items, bank, bizum, cash, total: roundMoney(bank + bizum + cash) }
+  const sum = (method: GrossExpenseItem['paymentMethod']) => roundMoney(items.filter((i) => i.paymentMethod === method).reduce((acc, i) => acc + i.amount, 0))
+  const bank = sum('bank'), bizum = sum('bizum'), cash = sum('cash'), prepaid = sum('prepaid')
+  return { items, bank, bizum, cash, ...(prepaid > 0 ? { prepaid } : {}), total: roundMoney(bank + bizum + cash + prepaid) }
 }
 
 /**

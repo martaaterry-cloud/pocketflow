@@ -386,22 +386,20 @@ export function selectActualMonthlySavings(
   if (!Array.isArray(transactions) || !Array.isArray(accounts)) return 0
   const year = referenceDate.getFullYear()
   const month = referenceDate.getMonth()
-  const savingsAccount = accounts.find((a) => a.type === 'savings')
-  if (!savingsAccount) return 0
+  const savingsIds = new Set(accounts.filter(a => a.type === 'savings').map(a => a.id))
+  if (savingsIds.size === 0) return 0
 
   const monthTransfers = transactions.filter((t) => {
-    if (t.type !== 'transfer') return false
+    if (t.type !== 'transfer' || t.specialType === 'account_adjustment') return false
     const d = new Date(t.date)
     return d.getFullYear() === year && d.getMonth() === month
   })
 
   let net = 0
   for (const t of monthTransfers) {
-    if (t.toAccountId === savingsAccount.id) {
-      net += t.amount
-    } else if (t.accountId === savingsAccount.id) {
-      net -= t.amount
-    }
+    const fromSavings = savingsIds.has(t.accountId)
+    const toSavings = savingsIds.has(t.toAccountId ?? '')
+    if (fromSavings !== toSavings) net += toSavings ? t.amount : -t.amount
   }
 
   return Math.round(net * 100) / 100

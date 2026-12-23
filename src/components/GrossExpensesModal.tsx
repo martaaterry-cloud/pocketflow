@@ -13,7 +13,7 @@ interface GrossExpensesModalProps {
   onSelectTransaction?: (tx: Transaction | CashTransaction) => void
 }
 
-type TabFilter = 'all' | 'bank' | 'bizum' | 'cash'
+type TabFilter = 'all' | 'bank' | 'bizum' | 'cash' | 'prepaid'
 
 export function GrossExpensesModal({
   open,
@@ -47,6 +47,8 @@ export function GrossExpensesModal({
       ? breakdown.bank
       : activeTab === 'bizum'
       ? breakdown.bizum
+      : activeTab === 'prepaid'
+      ? breakdown.prepaid ?? 0
       : breakdown.cash
 
   const activeTabLabel =
@@ -56,7 +58,7 @@ export function GrossExpensesModal({
       ? 'Tarjeta / cuenta'
       : activeTab === 'bizum'
       ? 'Bizum'
-      : 'Efectivo'
+      : activeTab === 'prepaid' ? 'Monedero prepago' : 'Efectivo'
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
@@ -151,6 +153,7 @@ export function GrossExpensesModal({
               </span>
               <strong>{money(breakdown.cash)}</strong>
             </div>
+            {(breakdown.prepaid ?? 0) > 0 && <button type="button" className="text-button" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', opacity: activeTab === 'all' || activeTab === 'prepaid' ? 1 : 0.6 }} onClick={() => setActiveTab('prepaid')}><span><AppIcon name="wallet" size={15}/> Monedero prepago</span><strong>{money(breakdown.prepaid ?? 0)}</strong></button>}
           </div>
         </div>
 
@@ -159,7 +162,7 @@ export function GrossExpensesModal({
           className="segmented"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
+            gridTemplateColumns: (breakdown.prepaid ?? 0) > 0 ? 'repeat(5, minmax(0, 1fr))' : 'repeat(4, 1fr)',
             marginBottom: 12,
             gap: 2,
           }}
@@ -196,6 +199,7 @@ export function GrossExpensesModal({
           >
             Efectivo
           </button>
+          {(breakdown.prepaid ?? 0) > 0 && <button type="button" className={activeTab === 'prepaid' ? 'active' : ''} onClick={() => setActiveTab('prepaid')} style={{ fontSize: '0.72rem', padding: '6px 2px' }}>Prepago</button>}
         </div>
 
         {/* Cabecera del listado activo */}
@@ -298,6 +302,7 @@ export function GrossExpensesModal({
                             Bizum
                           </span>
                         )}
+                        {item.paymentMethod === 'prepaid' && <span className="pill-source" style={{ fontSize: 9, padding: '1px 5px' }}>Prepago</span>}
                         {isCash && (
                           <span className="pill-source cash" style={{ fontSize: 9, padding: '1px 5px' }}>
                             Efectivo
